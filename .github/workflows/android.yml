@@ -91,12 +91,13 @@ jobs:
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
 
       # 5. Accept Android SDK licenses
+      # 5. Accept Android SDK licenses
       - name: Accept Android SDK licenses
         shell: bash
         run: |
           set +o pipefail
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-            --sdk_root="$ANDROID_HOME" --licenses </dev/null
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            --sdk_root="$ANDROID_HOME" --licenses
 
       # 6. Install required SDK packages
       - name: Install Android SDK packages
