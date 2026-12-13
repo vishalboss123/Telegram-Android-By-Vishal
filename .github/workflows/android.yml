@@ -144,13 +144,18 @@ jobs:
       - name: Set Gradle permissions
         run: chmod +x ./gradlew
 
-      # 10. Configure Maven Central Asia mirror
-      - name: Configure Maven Central mirror
+
+      # 10. Configure Gradle Plugin Portal and Maven mirrors
+      - name: Configure Gradle repositories
         shell: bash
         run: |
           cat > "$RUNNER_TEMP/maven-mirror.init.gradle" <<'EOF'
           gradle.beforeSettings { settings ->
               settings.pluginManagement.repositories {
+                  gradlePluginPortal()
+                  google()
+                  mavenCentral()
+
                   maven {
                       name = 'GoogleMavenCentralMirror'
                       url = uri('https://maven-central-asia.storage-download.googleapis.com/maven2/')
@@ -160,6 +165,10 @@ jobs:
 
           gradle.beforeProject { project ->
               project.buildscript.repositories {
+                  gradlePluginPortal()
+                  google()
+                  mavenCentral()
+
                   maven {
                       name = 'GoogleMavenCentralMirror'
                       url = uri('https://maven-central-asia.storage-download.googleapis.com/maven2/')
@@ -167,6 +176,9 @@ jobs:
               }
 
               project.repositories {
+                  google()
+                  mavenCentral()
+
                   maven {
                       name = 'GoogleMavenCentralMirror'
                       url = uri('https://maven-central-asia.storage-download.googleapis.com/maven2/')
@@ -174,6 +186,7 @@ jobs:
               }
           }
           EOF
+
 
       # 11. Check Java and Gradle
       - name: Check Java and Gradle
