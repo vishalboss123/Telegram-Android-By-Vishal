@@ -221,6 +221,16 @@ jobs:
           echo "All build attempts failed."
           exit 1
 
+
+      # 13. Check generated drawable resources
+      - name: Check generated drawable resources
+        if: always()
+        shell: bash
+        run: |
+          echo "Checking generated R.txt files..."
+          find TMessagesProj/build/intermediates -type f -name "R.txt" -print
+          echo "Checking missing drawable symbols..."
+          grep -R -n -E "other_chats|filled_suggest_chat_avatar|mini_ephemeral_hidden_16|filled_chatlist_poll|mini_call_out_16|iv_checkbox_on" TMessagesProj/build/intermediates 2>/dev/null || true
       # 13. Upload APK
       - name: Upload VYNTRO Release APK
         uses: actions/upload-artifact@v4
