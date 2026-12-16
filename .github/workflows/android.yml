@@ -193,6 +193,7 @@ jobs:
           ./gradlew --version
 
 
+
       # 12. Pre-Build Resource Check
       - name: VYNTRO Pre-Build Resource Check
         shell: bash
@@ -220,14 +221,35 @@ jobs:
             exit 1
           fi
 
+          echo "=== Checking resource merger ==="
+
+          MERGER="TMessagesProj/build/intermediates/incremental/release/packageReleaseResources/merger.xml"
+
+          if [ -f "$MERGER" ]; then
+            grep -n -E 'other_chats|filled_suggest_chat_avatar|mini_ephemeral_hidden_16|filled_chatlist_poll|mini_call_out_16|iv_checkbox_on' "$MERGER" || true
+          else
+            echo "Resource merger file not found."
+          fi
+
+          echo "=== Checking generated resource files ==="
+
+          find TMessagesProj/build/intermediates -type f | grep -E 'other_chats|filled_suggest_chat_avatar|mini_ephemeral_hidden_16|filled_chatlist_poll|mini_call_out_16|iv_checkbox_on' || true
+
+          echo "=== Drawable entries in R.txt ==="
+
+          grep 'int drawable ' "$RFILE" | head -40 || true
+
+          echo "=== Validating required resources ==="
+
           for name in other_chats filled_suggest_chat_avatar mini_ephemeral_hidden_16 filled_chatlist_poll mini_call_out_16 iv_checkbox_on; do
-            if ! grep -q "drawable $name " "$RFILE"; then
+            if ! grep -q "int drawable $name " "$RFILE"; then
               echo "MISSING RESOURCE: $name"
               exit 1
             fi
           done
 
           echo "SUCCESS: All checked drawable resources are registered."
+
 
 
       # 13. Build Release APK with retry
