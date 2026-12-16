@@ -192,7 +192,45 @@ jobs:
           java -version
           ./gradlew --version
 
-      # 12. Build Release APK with retry
+
+      # 12. Pre-Build Resource Check
+      - name: VYNTRO Pre-Build Resource Check
+        shell: bash
+        run: |
+          set -e
+
+          echo "=== Checking source drawable files ==="
+
+          find TMessagesProj/src/main/res -type f | grep -E 'other_chats|filled_suggest_chat_avatar|mini_ephemeral_hidden_16|filled_chatlist_poll|mini_call_out_16|iv_checkbox_on' || true
+
+          echo "=== Generating Android resource symbols ==="
+
+          ./gradlew \
+            --init-script "$RUNNER_TEMP/maven-mirror.init.gradle" \
+            :TMessagesProj:generateReleaseRFile \
+            --no-daemon \
+            --max-workers 2
+
+          echo "=== Checking generated R.txt ==="
+
+          RFILE="TMessagesProj/build/intermediates/compile_symbol_list/release/generateReleaseRFile/R.txt"
+
+          if [ ! -f "$RFILE" ]; then
+            echo "ERROR: R.txt was not generated!"
+            exit 1
+          fi
+
+          for name in other_chats filled_suggest_chat_avatar mini_ephemeral_hidden_16 filled_chatlist_poll mini_call_out_16 iv_checkbox_on; do
+            if ! grep -q "drawable $name " "$RFILE"; then
+              echo "MISSING RESOURCE: $name"
+              exit 1
+            fi
+          done
+
+          echo "SUCCESS: All checked drawable resources are registered."
+
+
+      # 13. Build Release APK with retry
       - name: Build VYNTRO Release APK
         shell: bash
         run: |
@@ -221,17 +259,7 @@ jobs:
           echo "All build attempts failed."
           exit 1
 
-
-      # 13. Check generated drawable resources
-      - name: Check generated drawable resources
-        if: always()
-        shell: bash
-        run: |
-          echo "Checking generated R.txt files..."
-          find TMessagesProj/build/intermediates -type f -name "R.txt" -print
-          echo "Checking missing drawable symbols..."
-          grep -R -n -E "other_chats|filled_suggest_chat_avatar|mini_ephemeral_hidden_16|filled_chatlist_poll|mini_call_out_16|iv_checkbox_on" TMessagesProj/build/intermediates 2>/dev/null || true
-      # 13. Upload APK
+      # 14. Upload APK
       - name: Upload VYNTRO Release APK
         uses: actions/upload-artifact@v4
         with:
