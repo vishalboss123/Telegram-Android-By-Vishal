@@ -195,6 +195,7 @@ jobs:
 
 
 
+
       # 12. Pre-Build Resource Check
       - name: VYNTRO Pre-Build Resource Check
         shell: bash
@@ -234,12 +235,45 @@ jobs:
             exit 1
           fi
 
-          echo "=== Checking resource merger ==="
+          echo "=== Checking resource merger details ==="
 
           MERGER="TMessagesProj/build/intermediates/incremental/release/packageReleaseResources/merger.xml"
 
           if [ -f "$MERGER" ]; then
-            grep -n -E 'other_chats|filled_suggest_chat_avatar|mini_ephemeral_hidden_16|filled_chatlist_poll|mini_call_out_16|iv_checkbox_on' "$MERGER" || true
+            python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+
+          path = "TMessagesProj/build/intermediates/incremental/release/packageReleaseResources/merger.xml"
+
+          names = [
+              "other_chats",
+              "filled_suggest_chat_avatar",
+              "mini_ephemeral_hidden_16",
+              "filled_chatlist_poll",
+              "mini_call_out_16",
+              "iv_checkbox_on"
+          ]
+
+          try:
+              root = ET.parse(path).getroot()
+
+              for name in names:
+                  print(f"\n--- {name} ---")
+                  found = False
+
+                  for element in root.iter():
+                      value = " ".join(str(v) for v in element.attrib.values())
+
+                      if name in value:
+                          print(ET.tostring(element, encoding="unicode")[:2000])
+                          found = True
+
+                  if not found:
+                      print("NOT FOUND in merger.xml")
+
+          except Exception as error:
+              print("Could not parse merger.xml:", error)
+          PY
           else
             echo "Resource merger file not found."
           fi
@@ -248,18 +282,27 @@ jobs:
 
           find TMessagesProj/build/intermediates -type f | grep -E 'other_chats|filled_suggest_chat_avatar|mini_ephemeral_hidden_16|filled_chatlist_poll|mini_call_out_16|iv_checkbox_on' || true
 
-          echo "=== Drawable entries in R.txt ==="
+          echo "=== Checking drawable entries in R.txt ==="
 
-          grep 'int drawable ' "$RFILE" | head -40 || true
+          grep 'int drawable ' "$RFILE" | head -60 || true
 
           echo "=== Validating required resources ==="
 
+          missing=0
+
           for name in other_chats filled_suggest_chat_avatar mini_ephemeral_hidden_16 filled_chatlist_poll mini_call_out_16 iv_checkbox_on; do
-            if ! grep -q "int drawable $name " "$RFILE"; then
+            if grep -q "int drawable $name " "$RFILE"; then
+              echo "FOUND RESOURCE: $name"
+            else
               echo "MISSING RESOURCE: $name"
-              exit 1
+              missing=1
             fi
           done
+
+          if [ "$missing" -ne 0 ]; then
+            echo "ERROR: Some drawable resources are not registered."
+            exit 1
+          fi
 
           echo "SUCCESS: All checked drawable resources are registered."
 
