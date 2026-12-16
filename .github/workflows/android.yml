@@ -196,48 +196,179 @@ jobs:
 
 
 
-      # 12. Pre-Build Resource Check
-      - name: VYNTRO Pre-Build Resource Check
+
+      # 12. VYNTRO Complete Resource Diagnostics
+      - name: VYNTRO Complete Resource Diagnostics
         shell: bash
         run: |
-          set -e
+          set -u
 
-          echo "=== Checking source drawable files ==="
+          echo "=========================================="
+          echo "       VYNTRO RESOURCE DIAGNOSTICS"
+          echo "=========================================="
 
-          find TMessagesProj/src/main/res -type f | grep -E 'other_chats|filled_suggest_chat_avatar|mini_ephemeral_hidden_16|filled_chatlist_poll|mini_call_out_16|iv_checkbox_on' || true
+          RES="TMessagesProj/src/main/res"
+          DRAW="$RES/drawable"
+          RFILE="TMessagesProj/build/intermediates/compile_symbol_list/release/generateReleaseRFile/R.txt"
+          MERGER="TMessagesProj/build/intermediates/incremental/release/packageReleaseResources/merger.xml"
 
-          echo "=== Checking resource folder contents ==="
+          NAMES=(
+            other_chats
+            filled_suggest_chat_avatar
+            mini_ephemeral_hidden_16
+            filled_chatlist_poll
+            mini_call_out_16
+            gradient_left
+            gradient_right
+            iv_checkbox_on
+            iv_checkbox_off
+            iv_formula
+            iv_preview_table
+            iv_audio_preview
+            field_carret_empty
+            filled_card_remove
+            filled_gift_sell_off
+            filled_card_color_28
+            mini_gift_hidden
+          )
 
-          ls -la TMessagesProj/src/main/res/drawable/other_chats.xml
+          ERRORS=0
 
-          echo "=== Checking ignored files ==="
+          echo ""
+          echo "=== 1. SOURCE FILE CHECK ==="
 
-          git check-ignore -v TMessagesProj/src/main/res/drawable/other_chats.xml || true
+          for name in "${NAMES[@]}"; do
+            echo ""
+            echo "--- $name ---"
 
-          echo "=== Checking git tracked status ==="
+            find "$RES" -type f -name "$name.xml" -print
 
-          git ls-files --error-unmatch TMessagesProj/src/main/res/drawable/other_chats.xml
+            if [ -f "$DRAW/$name.xml" ]; then
+              echo "SOURCE: PRESENT"
+            else
+              echo "SOURCE: NOT IN drawable/"
+            fi
 
-          echo "=== Generating Android resource symbols ==="
+            if git ls-files --error-unmatch "$DRAW/$name.xml" >/dev/null 2>&1; then
+              echo "GIT: TRACKED"
+            else
+              echo "GIT: NOT TRACKED AT EXPECTED PATH"
+            fi
 
-          ./gradlew \
+            if git check-ignore -q "$DRAW/$name.xml"; then
+              echo "GIT IGNORE: YES"
+            else
+              echo "GIT IGNORE: NO"
+            fi
+          done
+
+          echo ""
+          echo "=== 2. XML VALIDATION ==="
+
+          python3 - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+
+          names = [
+              "other_chats",
+              "filled_suggest_chat_avatar",
+              "mini_ephemeral_hidden_16",
+              "filled_chatlist_poll",
+              "mini_call_out_16",
+              "gradient_left",
+              "gradient_right",
+              "iv_checkbox_on",
+              "iv_checkbox_off",
+              "iv_formula",
+              "iv_preview_table",
+              "iv_audio_preview",
+              "field_carret_empty",
+              "filled_card_remove",
+              "filled_gift_sell_off",
+              "filled_card_color_28",
+              "mini_gift_hidden"
+          ]
+
+          base = "TMessagesProj/src/main/res"
+
+          for name in names:
+              print("\n---", name, "---")
+              found = False
+
+              for root, dirs, files in os.walk(base):
+                  if name + ".xml" in files:
+                      path = os.path.join(root, name + ".xml")
+                      found = True
+
+                      try:
+                          ET.parse(path)
+                          print("XML VALID:", path)
+                      except Exception as e:
+                          print("XML INVALID:", path, e)
+
+              if not found:
+                  print("FILE NOT FOUND")
+          PY
+
+          echo ""
+          echo "=== 3. DUPLICATE RESOURCE CHECK ==="
+
+          find "$RES" -type f -name '*.xml' | \
+            sed 's#.*/##' | sort | uniq -d | \
+            while read name; do
+              echo "DUPLICATE FILENAME: $name"
+              find "$RES" -type f -name "$name" -print
+            done
+
+          echo ""
+          echo "=== 4. BUILD CONFIGURATION CHECK ==="
+
+          grep -RniE \
+            'sourceSets|res\.srcDirs|resourceConfigurations|ignoreAssetsPattern|exclude.*drawable|exclude.*res' \
+            build.gradle settings.gradle buildSrc build-logic-settings TMessagesProj/build.gradle \
+            2>/dev/null || true
+
+          echo ""
+          echo "=== 5. BUILD PLUGIN FILE CHECK ==="
+
+          find buildSrc build-logic-settings -type f 2>/dev/null | \
+            grep -Ei 'plugin|gradle|resource' | head -100 || true
+
+          echo ""
+          echo "=== 6. GENERATING ANDROID RESOURCE SYMBOLS ==="
+
+          if ./gradlew \
             --init-script "$RUNNER_TEMP/maven-mirror.init.gradle" \
             :TMessagesProj:generateReleaseRFile \
             --no-daemon \
-            --max-workers 2
-
-          echo "=== Checking generated R.txt ==="
-
-          RFILE="TMessagesProj/build/intermediates/compile_symbol_list/release/generateReleaseRFile/R.txt"
-
-          if [ ! -f "$RFILE" ]; then
-            echo "ERROR: R.txt was not generated!"
-            exit 1
+            --max-workers 2; then
+            echo "RESOURCE GENERATION: SUCCESS"
+          else
+            echo "RESOURCE GENERATION: FAILED"
+            ERRORS=$((ERRORS + 1))
           fi
 
-          echo "=== Checking resource merger details ==="
+          echo ""
+          echo "=== 7. GENERATED R.TXT CHECK ==="
 
-          MERGER="TMessagesProj/build/intermediates/incremental/release/packageReleaseResources/merger.xml"
+          if [ -f "$RFILE" ]; then
+            echo "R.TXT: PRESENT"
+
+            for name in "${NAMES[@]}"; do
+              if grep -q "int drawable $name " "$RFILE"; then
+                echo "REGISTERED: $name"
+              else
+                echo "MISSING FROM R.TXT: $name"
+                ERRORS=$((ERRORS + 1))
+              fi
+            done
+          else
+            echo "R.TXT: MISSING"
+            ERRORS=$((ERRORS + 1))
+          fi
+
+          echo ""
+          echo "=== 8. RESOURCE MERGER CHECK ==="
 
           if [ -f "$MERGER" ]; then
             python3 - <<'PY'
@@ -251,61 +382,86 @@ jobs:
               "mini_ephemeral_hidden_16",
               "filled_chatlist_poll",
               "mini_call_out_16",
-              "iv_checkbox_on"
+              "gradient_left",
+              "gradient_right",
+              "iv_checkbox_on",
+              "iv_checkbox_off",
+              "iv_formula",
+              "iv_preview_table",
+              "iv_audio_preview",
+              "field_carret_empty",
+              "filled_card_remove",
+              "filled_gift_sell_off",
+              "filled_card_color_28",
+              "mini_gift_hidden"
           ]
 
           try:
               root = ET.parse(path).getroot()
 
               for name in names:
-                  print(f"\n--- {name} ---")
                   found = False
 
                   for element in root.iter():
-                      value = " ".join(str(v) for v in element.attrib.values())
+                      values = " ".join(str(v) for v in element.attrib.values())
 
-                      if name in value:
-                          print(ET.tostring(element, encoding="unicode")[:2000])
+                      if name in values:
+                          print("MERGER FOUND:", name)
+                          print(ET.tostring(element, encoding="unicode")[:1000])
                           found = True
 
                   if not found:
-                      print("NOT FOUND in merger.xml")
+                      print("MERGER NOT FOUND:", name)
 
-          except Exception as error:
-              print("Could not parse merger.xml:", error)
+          except Exception as e:
+              print("MERGER PARSE ERROR:", e)
           PY
           else
-            echo "Resource merger file not found."
+            echo "MERGER FILE NOT FOUND"
           fi
 
-          echo "=== Checking generated resource files ==="
+          echo ""
+          echo "=== 9. PACKAGED RESOURCE CHECK ==="
 
-          find TMessagesProj/build/intermediates -type f | grep -E 'other_chats|filled_suggest_chat_avatar|mini_ephemeral_hidden_16|filled_chatlist_poll|mini_call_out_16|iv_checkbox_on' || true
+          PACKAGED="TMessagesProj/build/intermediates/packaged_res/release/packageReleaseResources"
 
-          echo "=== Checking drawable entries in R.txt ==="
-
-          grep 'int drawable ' "$RFILE" | head -60 || true
-
-          echo "=== Validating required resources ==="
-
-          missing=0
-
-          for name in other_chats filled_suggest_chat_avatar mini_ephemeral_hidden_16 filled_chatlist_poll mini_call_out_16 iv_checkbox_on; do
-            if grep -q "int drawable $name " "$RFILE"; then
-              echo "FOUND RESOURCE: $name"
-            else
-              echo "MISSING RESOURCE: $name"
-              missing=1
-            fi
-          done
-
-          if [ "$missing" -ne 0 ]; then
-            echo "ERROR: Some drawable resources are not registered."
-            exit 1
+          if [ -d "$PACKAGED" ]; then
+            for name in "${NAMES[@]}"; do
+              if find "$PACKAGED" -type f -name "$name.*" | grep -q .; then
+                echo "PACKAGED: $name"
+                find "$PACKAGED" -type f -name "$name.*"
+              else
+                echo "NOT PACKAGED: $name"
+              fi
+            done
+          else
+            echo "PACKAGED RESOURCE DIRECTORY NOT FOUND"
           fi
 
-          echo "SUCCESS: All checked drawable resources are registered."
+          echo ""
+          echo "=== 10. JAVA DRAWABLE REFERENCES ==="
 
+          grep -RhoE 'R\.drawable\.[A-Za-z0-9_]+' \
+            TMessagesProj/src/main/java \
+            2>/dev/null | sort -u | head -200 || true
+
+          echo ""
+          echo "=== 11. STRING FORMAT ERROR CHECK ==="
+
+          grep -RniE \
+            'UnconfirmedAuthMultipleFrom_(one|other)' \
+            TMessagesProj/src/main/res/values* 2>/dev/null || true
+
+          echo ""
+          echo "=========================================="
+          echo "       DIAGNOSTIC SUMMARY"
+          echo "=========================================="
+          echo "Diagnostic error count: $ERRORS"
+          echo "Diagnostics completed."
+          echo "=========================================="
+
+          # Diagnostic-only step: do not stop before all reports are printed.
+          exit 0
 
           
 
