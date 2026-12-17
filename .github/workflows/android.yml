@@ -465,6 +465,58 @@ jobs:
 
           
 
+      # 13. Deep Resource Pipeline Diagnostics
+      - name: Deep Resource Pipeline Diagnostics
+        shell: bash
+        run: |
+          set +e
+          set -o pipefail
+
+          echo "===== CLEAN RESOURCE PIPELINE TEST ====="
+
+          ./gradlew clean \
+            --init-script "$RUNNER_TEMP/maven-mirror.init.gradle" \
+            --no-daemon --max-workers 2
+
+          echo "===== FORCE RESOURCE GENERATION WITH LOGS ====="
+
+          ./gradlew \
+            --init-script "$RUNNER_TEMP/maven-mirror.init.gradle" \
+            :TMessagesProj:generateReleaseRFile \
+            --rerun-tasks \
+            --no-daemon \
+            --max-workers 2 \
+            --stacktrace \
+            --info 2>&1 | tee "$RUNNER_TEMP/resource-pipeline.log"
+
+          echo "===== RESOURCE TASK RESULT ====="
+
+          echo "===== ALL GENERATED R.TXT FILES ====="
+          find TMessagesProj/build -type f -name 'R.txt' -print
+
+          echo "===== ALL MERGER FILES ====="
+          find TMessagesProj/build -type f -name 'merger.xml' -print
+
+          echo "===== TARGET RESOURCE OUTPUTS ====="
+          find TMessagesProj/build/intermediates \
+            -type f 2>/dev/null |
+            grep -E '/(other_chats|filled_suggest_chat_avatar|mini_ephemeral_hidden_16|filled_chatlist_poll|mini_call_out_16|gradient_left|gradient_right|iv_checkbox_on|iv_checkbox_off|iv_formula|iv_preview_table|iv_audio_preview|field_carret_empty)\.' |
+            head -300 || true
+
+          echo "===== RESOURCE SYMBOLS IN EVERY R.TXT ====="
+          find TMessagesProj/build -type f -name 'R.txt' -print0 |
+          while IFS= read -r -d '' file; do
+            echo "----- $file -----"
+            grep -E 'int drawable (other_chats|filled_suggest_chat_avatar|mini_ephemeral_hidden_16|filled_chatlist_poll|mini_call_out_16|gradient_left|gradient_right|iv_checkbox_on|iv_checkbox_off|iv_formula|iv_preview_table|iv_audio_preview|field_carret_empty) ' "$file" || true
+          done
+
+          echo "===== RESOURCE PIPELINE ERROR LINES ====="
+          grep -niE 'error|failed|not found|duplicate|resource.*(merge|link|compile)|AAPT' \
+            "$RUNNER_TEMP/resource-pipeline.log" | tail -250 || true
+
+          echo "===== DEEP DIAGNOSTICS FINISHED ====="
+          exit 0
+
 
 
       # 13. Build Release APK with retry
