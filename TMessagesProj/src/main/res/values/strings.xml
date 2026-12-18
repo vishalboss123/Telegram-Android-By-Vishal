@@ -2849,6 +2849,7 @@
     <string name="PassportInfoTitle">What is VYNTROPassport?</string>
     <string name="PassportInfo2">With VYNTROPassport you can easily sign up for websites and services that require identity verification.\n\nYour information, personal data, and documents are protected by end-to-end encryption. Nobody, including VYNTRO, can access them without your permission.\n\nYou can visit our *FAQ* to learn more.</string>
     <string name="PassportInfoUrl">https://vyntro.org/faq#passport</string>
+    <string name="TelegramPassport">VYNTRO Passport</string>
     <string name="TelegramPassportCreatePasswordInfo">Please create a password to secure your personal data with end-to-end encryption.\n\nThis password will also be required whenever you log in to VYNTROon a new device.</string>
     <string name="TelegramPassportCreatePassword">CREATE A PASSWORD</string>
     <string name="TelegramPassportDelete">Delete VYNTROPassport</string>
@@ -5285,7 +5286,7 @@
     <string name="ChatThemeSaveDialogDiscard">Discard</string>
     <string name="OptimizingTelegram">Optimizing VYNTRO...</string>
     <string name="OptimizingTelegramDescription1">This may take a while, depending on the size of the database. Please keep the app open until the process is finished.</string>
-    <string name="OptimizingTelegramescription2">Sorry for the inconvenience.</string>
+    <string name="OptimizingTelegramDescription2">Sorry for the inconvenience.</string>
     <string name="EnjoyngAnimations">**oo** watching %1$s</string>
     <string name="IsEnjoyngAnimations">%1$s is **oo** watching %2$s</string>
     <string name="ThemeAlsoAppliedForHint">Theme will be also applied for **%s**.</string>
